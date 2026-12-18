@@ -42,48 +42,4 @@ minSdk 31 (Android 12), compileSdk/targetSdk 36 (Android 16). 최신 버전에�
 `update`는 업데이트 검사 요청이며 강제 앱 설치가 아닙니다. Broadcast 결과 응답이 문서화되지 않아 UI는 실제 보호 여부/업데이트 성공이 아니라 전송 시도만 기록합니다.
 Waker는 자체 상태바 알림을 만들지 않지만 AdGuard 및 Android의 VPN 표시/알림을 숨길 수 없습니다.
 
-## 빌드
-
-JDK 17, Gradle 8.13, Android SDK Platform 36 / Build Tools 35.0.0, AGP 8.13.2, Kotlin 2.4.20.
-Android Studio에서 프로젝트를 열거나 설치된 Gradle로 실행합니다 (바이너리 wrapper는 포함하지 않음).
-
-```sh
-gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleOptimized :app:lintDebug :app:lintOptimized
-```
-
-빌드 결과는 다음과 같습니다.
-
-| 유형 | 위치 | R8 | 서명 |
-|---|---|---|---|
-| Debug | `app/build/outputs/apk/debug/app-debug.apk` | 끔 | Debug 서명 |
-| Optimized test | `app/build/outputs/apk/optimized/app-optimized.apk` | 켬 | 매번 달라질 수 있는 Debug 서명 |
-| Release | `app/build/outputs/apk/release/app-release.apk` (아래 4개 Secrets 설정 후 main CI 빌드) | 켬 | 고정 개인 서명키 |
-
-**업데이트 설치용 APK는 `AdGuard-Waker-release-stable`만 사용하세요.** 이전 CI의 Debug/Optimized APK는 실행마다 서명 인증서가 달라질 수 있어 업데이트 설치가 실패합니다. 서명 일치와 새로운 `versionCode`가 모두 필요합니다. 기존 임시 서명 APK에서 고정 서명 APK로 전환하는 첫 설치는 일반 업데이트가 불가능합니다. 기존 설정이 필요한 경우 앱 삭제 전에 보존 방법을 별도로 마련하세요(앱은 백업 기능을 제공하지 않음). 이후에는 같은 키로 서명한 Release APK 사이에서 설정을 유지하는 업데이트 설치가 가능합니다.
-
-### 영구 서명키 최초 1회 설정
-
-1. JDK가 설치된 신뢰할 수 있는 컴퓨터에서 아래 명령어를 실행해 비공개 서명키를 생성합니다.
-
-```bash
-keytool -genkeypair -v -keystore adguard-waker-release.jks -storetype PKCS12 -alias adguard-waker -keyalg RSA -keysize 3072 -validity 10000
-```
-
-2. 키 파일을 **외부 안전한 장소에 백업**합니다. 비밀번호도 별도 보관합니다. 키가 유실되면 같은 인증서로 업데이트를 배포할 수 없습니다.
-3. 키 파일을 Base64로 인코딩합니다: Linux에서는 `base64 -w0 adguard-waker-release.jks`, Windows PowerShell에서는 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("adguard-waker-release.jks"))`.
-4. GitHub 저장소의 **Settings → Secrets and variables → Actions → New repository secret**에서 아래 네 가지 Secret을 생성합니다.
-
-| Secret 이름 | 값 |
-|---|---|
-| `WAKER_SIGNING_KEYSTORE_BASE64` | Base64 인코딩한 키 파일 전체 |
-| `WAKER_SIGNING_STORE_PASSWORD` | 키 저장소 비밀번호 |
-| `WAKER_SIGNING_KEY_ALIAS` | `adguard-waker` |
-| `WAKER_SIGNING_KEY_PASSWORD` | 키 비밀번호 (별도 질문이 없었다면 저장소 비밀번호와 같을 수 있음) |
-
-5. 위 설정 후 **main 브랜치**에서 GitHub Actions의 Android build 워크플로를 실행합니다. PR 빌드에서는 안전을 위해 비공개 서명키를 사용하지 않습니다. Secret이 없으면 기존 Debug 및 임시 Optimized 테스트 APK만 생성되고 Release APK는 생략됩니다.
-
-6. 생성된 **`AdGuard-Waker-release-stable`** 아티팩트에서 APK를 내려받습니다. main CI는 매 실행 `10000 + GITHUB_RUN_NUMBER`를 사용하여 `versionCode`가 계속 증가합니다. 로컬 빌드는 기본 `versionCode=3`, `versionName=1.2.0`입니다. CI 배포 앱 위에 로컬 기본 빌드를 덮어쓰면 버전 다운그레이드 오류가 날 수 있습니다.
-
-GitHub Actions Step summary에서 APK 크기와 서명 인증서 SHA-256 지문을 확인할 수 있습니다. **개인 서명키 또는 비밀번호를 공개 저장소에 커밋하지 마세요.**
-
 참고: [AdGuard 공식 자동화 문서](https://adguard.com/kb/ko/adguard-for-android/solving-problems/tasker/) · [Android alarm](https://developer.android.com/develop/background-work/services/alarms) · [Doze](https://developer.android.com/training/monitoring-device-state/doze-standby).
